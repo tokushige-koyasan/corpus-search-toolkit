@@ -41,6 +41,7 @@
 | 84000-tm | `84000-tm-corpus/tsv`（.tsv 388件。crosssearch.py は .txt だけを走査するので対象外。grep 等で tibetan・english の列を見る） | IAST検索の対象外（蔵文はワイリー） |
 | cdsl | `cdsl-corpus/dicts` | 辞書はSLP1符号化の辞書があるため、IAST検索前にREADMEで符号化を確認。dicts/ の177ファイルのうち .txt は127で、.xml・.tsv・.py・.md は crosssearch.py の走査外。IAST の見出し語は `lookup/<code>.tsv`（.tsv。crosssearch.py の対象外）を grep する |
 | kr1〜kr5 | `kr1-corpus/KR1a` 〜 `KR1j`、`kr2-corpus/KR2a` 〜 `KR2o`、`kr3-corpus/KR3a` 〜 `KR3l`、`kr4-corpus/KR4a` 〜 `KR4j`（KR4g は無い）、`kr5-corpus/KR5a` 〜 `KR5i`（類・部ごとに `--root KR1a=…/KR1a` の形で指定すると類別のマトリクスになる） | Kanripo型の漢文コーパス。`variants.py` は使わず、正規表現を手で書く。(1) 異体字は文字クラスで並べる（`[教敎]`）。(2) 本文は頁ごとに1行なので、頁をまたぐ語は頁マーカー行で分断される。(3) 行をまたぐ語には字下げの全角空白、割注の中の行替え「/」、割注の行またぎ「)(」が挟まる。下の「漢文コーパス（Kanripo型）の検索式」を参照 |
+| dainihon-bukkyo-zensho | `dainihon-bukkyo-zensho/texts`（.txt 1,536件） | NDLOCR 由来の未校正テキスト（1行＝底本の1列、底本の字体のまま、判読できない字は `〓`）。`variants.py` は使わず、`scripts/kanji_pattern.py` で式を作り、`crosssearch.py` に `--marker dnbz` を付けて走らせる。下の「NDLOCR 由来のテキストの検索」を参照 |
 | kanseki | `kanseki-corpus`（最上層の C・F・G・J・L・P・T・X の8フォルダ、計681件。蔵経別に指定するなら `kanseki-corpus/T` など） | 本手順の対象外（漢字表記の異体字問題は別途） |
 
 ## tier 3 対応表（手動併記の代表例）
@@ -63,7 +64,7 @@
 
 ## 漢文コーパス（Kanripo型）の検索式（v1.3.0追加）
 
-kr1-corpus〜kr5-corpus（`scripts/kanripo_convert.py` の出力）は、頁マーカー【…】が独立した1行で、次の1行にその頁の本文全体が入る。底本の字体のまま収めているので、同じ語が複数の字形で現れる。漢字の異体字を同一視する機能は本ツール群に無く、検索式の側で扱う。式は次の4段階で書き、件数の差を表にして報告する。
+kr1-corpus〜kr5-corpus（`scripts/kanripo_convert.py` の出力）は、頁マーカー【…】が独立した1行で、次の1行にその頁の本文全体が入る。底本の字体のまま収めているので、同じ語が複数の字形で現れる。漢字の異体字は、検索式の側で扱う（v1.4.0 で足した `scripts/kanji_pattern.py` は、字の対応表から式Bの形の文字クラスを作るが、対応表は NDLOCR 由来のテキスト向けに採否を決めたもので、式C・Dの区切りは作らない。下の「NDLOCR 由来のテキストの検索」を参照）。式は次の4段階で書き、件数の差を表にして報告する。
 
 | 式 | 内容 | 例（教育） |
 |---|---|---|
@@ -150,10 +151,134 @@ kr1-corpus v1.0.0（経部719件）での実測（総ヒット数）:
 
 候補は Unihan の異体字データ（unicode-org/unihan-database の kSemanticVariant・kZVariant ほか）、cjkvi/cjkvi-variants、Unicode の互換漢字（NFKC で対象字に写る字）、kanripo/KR-Gaiji の正規化欄から集め、経部での出現数と用例を見て決めた。史部・子部・集部の試行検索では、同じ3つの出所の同じコミット（unihan-database 667c2d180a75ddd749b774dbb7588d4786b63222、cjkvi-variants e4f1da248c9737a243f9930b5dc497cef5d5ae16、KR-Gaiji 662fd61d3f564e26c62810329aff3b9bae9fff99）から集めた候補64字を各部の本文に当てて点検し、クラスに足す字形は無かった。出所のデータに無い字形（𨗳。上のコミットの KR-Gaiji の charlist には KR0730 の正規化先として載っている）もあったので、別の語を検索するときは、相手側の字の分布（「X育」の X に来る字の一覧など）を出して字形を点検すること。互換漢字（U+F900–FAFF、U+2F800–2FA1F）は経部に19種・1,106字、史部に97種・8,610字、子部に18種・4,838字、集部に10種・5,135字あるが、上の7字に写るものは出ない。
 
+## NDLOCR 由来のテキストの検索（v1.4.0追加）
+
+dainihon-bukkyo-zensho の `texts/` のように、NDLOCR の出力を起点にした未校正のテキストは、1行＝底本の1列で、底本に刷られた字体のまま入っており、判読できなかった字は `〓` になっている。語を探すと、(1) 新旧の字体の違い、(2) OCR の誤読、(3) `〓`、(4) 行の境と訓点が読まれた記号、(5) 本文の行として読まれた柱、によって、取り逃しや余分な当たりが出る。本文は直さず、検索する側で吸収する。式を `scripts/kanji_pattern.py` で作り、`scripts/crosssearch.py` に `--marker` を付けて走らせる。調査報告には、これまでと同じく、使った式とマトリクス表を載せる。
+
+```
+python3 scripts/crosssearch.py \
+  --pattern "$(python3 scripts/kanji_pattern.py 即身成仏 --join)" --label 即身成仏 \
+  --root dnbz=../dainihon-bukkyo-zensho/texts --marker dnbz \
+  --kwic hits.tsv > matrix.tsv
+```
+
+### 式の生成：scripts/kanji_pattern.py
+
+語の1字ずつを、字の対応表で同じ組の字の文字クラスに置き換えた式を出す。語は文字どおりに扱う（正規表現の記号は効かない）。クラスの中は、検索語の字、ほかの字（符号位置の順）、`〓` の順に並ぶ。
+
+| 指定 | 内容 | 例 |
+|---|---|---|
+| （指定なし） | 字体の組（kind＝jitai）を同じ字として探す | `即身成仏` → `[即卽]身成[仏佛]` |
+| `--godoku` | OCR の誤読の組（kind＝godoku）も同じ字として探す | `曼荼羅` → `曼[荼茶]羅` |
+| `--geta` | `〓` になる字（kind＝geta）と同じ組の字のクラスに `〓` を加える | `伝教大師` → `[伝傳][教敎〓]大師` |
+| `--join`（＝`--join all`） | 字と字の間に、記号・行の境・頁マーカーの行を許す（頁もコマもまたぐ） | 下の式 |
+| `--join koma` | 同じコマの中の行だけをつなぐ（右頁から左頁への頁マーカーだけをまたぐ。プリセットでだけ使える） | |
+| `--join page` | 同じ頁の中の行だけをつなぐ（頁マーカーの行はまたがない） | |
+| `--marker` | 頁マーカーの行の形。プリセット名 `dnbz`（既定。dainihon-bukkyo-zensho）か、正規表現 | |
+| `--table FILE` | 追加の対応表を読む（複数可）。`--no-default-table` を付けると、同梱の表を読まない | |
+| `--list` | クラスにした字を標準エラーに出す（記録用） | |
+
+「記号」は、漢字・仮名・英数字・`〓` のほかの字（改行・空白・括弧・句読点・訓点が読まれた記号を含む）で、式では次の文字クラスである。
+
+```
+[^0-9A-Za-z\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff\U00020000-\U0003fffd〓]
+```
+
+`--join` を付けると、字と字の間に次の区切りが入る（プリセット dnbz）。`--join koma` では、頁マーカーの部分が `【v\d{3} コマ\d{3}左 [^\n]*】` になり、`--join page` では、記号のクラスの繰り返しだけになる。
+
+```
+(?:【v\d{3} コマ\d{3}[右左] [^\n]*】|〔本文なし（NDLOCR出力なし）〕|〔この頁に、この文献の行なし（分割の指定による）〕|[^0-9A-Za-z\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff\U00020000-\U0003fffd〓])*
+```
+
+### 字の対応表：data/kanji_groups.tsv
+
+1行1組のタブ区切り（kind・chars・basis・note の4列。行頭が `#` の行は読み飛ばす）。共通の字があれば、組はつながる（`弁辨`・`弁瓣`・`弁辯` の3行は、`[弁瓣辨辯]` の1組になる）。
+
+| kind | 行数 | 内容 | 効くとき |
+|---|---:|---|---|
+| jitai | 430 | 字体の組（新旧の字体、拡張新字体と正字など） | 常に |
+| godoku | 4 | NDLOCR の誤読の組：荼茶・闍閣・娑婆・緣綠 | `--godoku` |
+| geta | 2 | NDLOCR の出力に無く、`〓` になる字：敎・淸 | `--geta` |
+
+jitai の430行は、対のどちらかの字が dainihon-bukkyo-zensho v1.4.0 の本文に1回以上出る組である（互換漢字は入れていない）。根拠を basis の列に示す。
+
+| basis | 行数 | 内容 |
+|---|---:|---|
+| unihan-joyo | 177 | Unihan 17.0.0 の kJoyoKanji・kJinmeiyoKanji に、対として載っている |
+| unihan-variant | 134 | Unihan 17.0.0 の kZVariant・kSemanticVariant・kSpecializedSemanticVariant・kTraditionalVariant・kSimplifiedVariant のどれかに、2字の関係が載っている |
+| joyo-hyo | 74 | 常用漢字表（平成22年内閣告示第2号）が括弧に入れて示す字体との対（Unihan の上の欄には載っていない。経經・釈釋・観觀・覚覺・対對 など） |
+| other | 45 | 上のどれにも当たらない、新旧の字体・拡張新字体の対（青靑・尚尙・舎舍・潅灌・清淸 など） |
+
+Unihan のデータは、unicode-org/unicodetools（コミット dab2709cbea876ec702b6cb150921e8e611e4891）の `unicodetools/data/ucd/17.0.0/Unihan/` の各ファイルによる（Unihan Database, © Unicode, Inc. Unicode License V3。https://www.unicode.org/license.txt ）。候補を集め、照らすのに、cjkvi/cjkvi-variants（コミット e4f1da248c9737a243f9930b5dc497cef5d5ae16）の joyo-variants.txt・jp-old-style.txt を使い、出現数を見て採否を決めた。誤読の組と `〓` になる字は、dainihon-bukkyo-zensho v1.4.0 での実測による（同リポジトリの README「検索するときの注意」）。
+
+組を足すときは、同じ形の表を作って `--table` で渡す（同梱の表に足して読まれる）。
+
+### コマ単位の件数と位置：crosssearch.py の --marker
+
+`--marker` に頁マーカーの行の形（行全体に当たる正規表現か、プリセット名 `dnbz`）を渡すと、マトリクスに `units_with_hits`・`body_hits` の2列、KWIC に `unit` の1列が足される。`unit` は、一致の始まる位置の直前の頁マーカーから取った単位で、正規表現に括弧の組があればその1つ目、無ければマーカーの行全体である。プリセット dnbz では `v003 コマ008`（冊とコマ）になり、`units_with_hits` は、当たったコマの数になる（同じコマが2つのファイルに重ねて収録されていても、1つに数える）。NDL の画像は、dainihon-bukkyo-zensho の `catalog.csv` の pid とコマの番号から開ける。
+
+頁マーカーの行の中から始まる一致（頁マーカーに入っている題名や柱の文字列に当たったもの）は、KWIC の `unit` が `(marker)` になり、最初の頁マーカーより前（ファイル冒頭のヘッダー）の一致は、`unit` が空になる。どちらも、`files_with_hits`・`total_hits` には数えるが、`units_with_hits`・`body_hits` には数えない。`--marker` を付けないときの出力は、v1.3.2 と同じである。
+
+### 柱の行を除く：scripts/ndlocr_strip_hashira.py
+
+柱（版面の外の書名・巻次）が本文の行として読まれている箇所があり、書名で探すと、柱の行が多く当たる。このスクリプトは、柱と同じ文字列の本文の行を除いた写しを、別のフォルダに作る（もとのファイルは変えない）。写しを `--root` に渡して探す。既定の手順には入れず、書名などを探すときにだけ使う。
+
+```
+python3 scripts/ndlocr_strip_hashira.py \
+  --indir ../dainihon-bukkyo-zensho/texts --outdir /tmp/dnbz_nohashira
+python3 scripts/crosssearch.py \
+  --pattern "$(python3 scripts/kanji_pattern.py 本光国師日記 --join)" --label 本光国師日記 \
+  --root dnbz=/tmp/dnbz_nohashira --marker dnbz
+```
+
+規則は次のとおりである。(1) 冊ごとに、頁マーカーの「柱:」の欄の文字列を集める（欄に空白で区切られた複数の文字列があるときも、欄の全体を1つの文字列とする）。(2) 文字列から、上の「記号」を除く。(3) その冊の頁マーカーに2回以上出て、2字以上ある文字列を、その冊の「柱の文字列」とする。(4) 本文の行のうち、記号を除くと、その行のある冊の「柱の文字列」のどれかと同じになる行を除く。除いた行は、すべて `removed_lines.tsv`（file・line_no・vol・text）に出る。見出しの行（巻首の題など）も、柱と同じ文字列なら除かれる粗い方法なので、除かれた行は一覧で確かめること。
+
+頁マーカーの形は `--marker` で渡す（既定はプリセット `dnbz`）。ほかの形のテキストでは、行全体に当たる正規表現に、名前つきの組 `(?P<vol>…)`（冊）と `(?P<hashira>…)`（柱の欄）を入れて渡す。
+
+### dainihon-bukkyo-zensho v1.4.0 での実測
+
+`texts/` 1,536ファイル（全35,729コマ）に、`--marker dnbz` を付けて走らせた値である。「式」の列は `kanji_pattern.py` に渡した引数で、★ は `kanji_pattern.py` を通さずに、その文字列をそのまま式にしたものである。
+
+| 式 | units_with_hits（コマ） | body_hits |
+|---|---:|---:|
+| ★ `即身成佛` | 15 | 15 |
+| `即身成仏` | 424 | 780 |
+| `即身成仏 --join page` | 459 | 869 |
+| `即身成仏 --join koma` | 460 | 874 |
+| `即身成仏 --join` | 461 | 876 |
+| `阿耨多羅三藐三菩提` | 197 | 240 |
+| `阿耨多羅三藐三菩提 --join koma` | 275 | 368 |
+| `曼荼羅 --join koma` | 243 | 279 |
+| `曼荼羅 --godoku --join koma` | 2,158 | 5,607 |
+| `阿闍梨 --join koma` | 1,530 | 2,688 |
+| `阿闍梨 --godoku --join koma` | 3,132 | 8,851 |
+| `縁起 --join koma` | 2,634 | 5,896 |
+| `縁起 --godoku --join koma` | 2,866 | 6,779 |
+| `伝教大師 --join koma` | 7 | 7 |
+| `伝教大師 --geta --join koma` | 731 | 1,091 |
+| `清浄 --join koma` | 64 | 72 |
+| `清浄 --geta --join koma` | 5,378 | 9,846 |
+| ★ `〓` | 33,961 | 541,981 |
+| `本光国師日記 --join`（もとの `texts/`） | 749 | 973 |
+| `本光国師日記 --join`（柱の行を除いた写し） | 10 | 11 |
+
+`ndlocr_strip_hashira.py` は、1,536ファイルから、柱の文字列 4,601 を集め、16,549行（149冊）を除く。`--join koma` の値は、dainihon-bukkyo-zensho v1.4.0 の README「検索するときの注意」の数（コマの中の行をつなぎ、記号を除いて数えたもの）と同じ数え方で、同じ値になる。
+
+注意:
+
+- 対応表の組は「同じ字として探す」ためのもので、別の字としても使われる字（余と餘、予と豫、弁と辨・辯、欠と缺、芸と藝、台と臺 など）にも当たる。件数を使うときは、KWIC と画像で中身を確かめること
+- `--godoku` は、底本どおりの「茶」「閣」「婆」「綠」にも当たる（「阿闍梨」に対する「閣」など、語の形で絞られる分だけが減る）。`--geta` は、`〓` になった別の字にも当たる（`[教敎〓]` は、判読できなかったほかの字の `〓` も拾う）。どちらも、取り逃しを減らす代わりに余分な当たりが増えるので、既定では効かせていない
+- `〓` から元の字は分からない。対応表の geta は、NDLOCR の出力に1字も無いことを確かめた「敎」「淸」の2字だけである。語のどの字が `〓` になっているか分からないときは、その字を `〓` に替えた語を別のラベルで探す（`kanji_pattern.py` は、語の中の `〓` をそのまま `〓` として扱う）
+- `--join` の区切りは、片仮名の送り仮名（「三密ノ加持」の形）や、語の途中に入った `〓` はまたがない。頁もコマもまたぐ式（`--join`）でも、ファイル（文献）の境はまたがない
+- 頁マーカーに入っている題名・柱の文字列に当たった分は、`total_hits` には入り、`body_hits` には入らない。書名を探すときは、`body_hits`・`units_with_hits` を使う
+- プリセットは dainihon-bukkyo-zensho の形だけである。頁マーカーの形が違うテキスト（kukai-texts は `[巻3 p90 k49r 柱:卽身成佛義]` の形）では、`--marker` に正規表現を渡す（`--join koma` は使えない）。dainihon-bukkyo-zensho のほかのテキストでの件数は、確かめていない
+- Kanripo 型の漢文コーパス（kr1〜kr5）にも、`kanji_pattern.py` の式（`--join` なし）は式Bとして使えるが、対応表は dainihon-bukkyo-zensho に出る字で採否を決めたもので、上の節の「異体字の実測」の字形（㐶・𨗳・飬 など）は入っていない。式C・Dの区切りは作らない
+
 ## 出力の様式
 
 - マトリクスTSV：`label / corpus / files_with_hits / total_hits`。報告にはこの表と各labelの正規表現を対で掲げる
 - KWIC TSV：`label / corpus / file / match / pre / post`（前後60字）。引用時は各コーパスの原ファイル（sarit は texts/ の原符号化）に立ち返って確認する
+- `--marker` を付けたとき（v1.4.0追加）：マトリクスTSVの末尾に `units_with_hits / body_hits` の2列、KWIC TSVの末尾に `unit` の1列が足される（「NDLOCR 由来のテキストの検索」を参照）。付けないときの出力は変わらない
 - ヒット0の報告には「当該正規表現・当該rootの範囲で0」という限定を付す（コーパス未収録文献の存在——Pradīpoddyotana 等——による見かけの0と区別するため）
 
 ## 依存
@@ -234,3 +359,4 @@ python3 scripts/bkkbooks_convert.py --repo-dir clones/ --out out/   # 配下の 
 - v1.3.0：Kanripo 変換器 `scripts/kanripo_convert.py` と「漢文コーパス（Kanripo型）の検索式」の節を追加
 - v1.3.1：README だけの更新。漢文コーパスの記述を kr1〜kr5 に広げ、検索するときの注意（式E・式F、類書の「丨」、同じ巻番号の別の集、本文の二重と用例の数え方、review_flag の書き出し、簡体字形、標点つきの本文）を足した。scripts/ は v1.3.0 のまま
 - v1.3.2：README の gretil の検索ルート（`gretil-corpus/texts` → `gretil-corpus`）と stable_match.py の例、dcs・84000-tm・kanseki のルートの表記、集部の互換漢字の種類、review_flag の延べ数（kr5-corpus v1.1.3 を含む表に）を訂正。crosssearch.py にルートの確認（無いフォルダ・.txt 0件・name=path でない指定はエラーで停止）と走査ファイル数の表示（標準エラー）を追加。マトリクスと KWIC の出力は v1.3.1 と同じ
+- v1.4.0：NDLOCR 由来のテキスト（dainihon-bukkyo-zensho）を探すための機能を追加。検索式の生成器 `scripts/kanji_pattern.py`（字の対応表・`〓`・行をつなぐ式）、字の対応表 `data/kanji_groups.tsv`（字体430組・誤読4組・`〓` になる字2字）、柱と同じ文字列の行を除いた写しを作る `scripts/ndlocr_strip_hashira.py`、crosssearch.py の `--marker`（コマ単位の件数と位置の列）。README に「NDLOCR 由来のテキストの検索」の節と、推奨検索ルートの表の dainihon-bukkyo-zensho の行を追加。crosssearch.py は、`--marker` を付けないときの出力が v1.3.2 と同じ。ほかのスクリプトは v1.3.2 のまま
